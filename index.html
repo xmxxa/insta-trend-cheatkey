@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>트렌드 카드뉴스 치트키 - JSON 연동</title>
+    <style>
+        @import url("https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.css");
+
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: 'Pretendard', sans-serif;
+            background-color: #0b0f19;
+            color: #ffffff;
+            padding: 40px 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        header { text-align: center; margin-bottom: 30px; }
+        header h1 {
+            font-size: 2.5rem; font-weight: 800;
+            background: linear-gradient(45deg, #ff007a, #7928ca, #00dfd8);
+            -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+            margin-bottom: 10px;
+        }
+        header p { color: #94a3b8; font-size: 1rem; }
+
+        .filter-menu {
+            display: flex; gap: 12px; margin-bottom: 40px;
+            background: #1e293b; padding: 8px 16px; border-radius: 30px; border: 1px solid #334155;
+        }
+        .filter-btn {
+            background: transparent; color: #94a3b8; border: none;
+            padding: 8px 16px; font-size: 0.95rem; font-weight: 700; border-radius: 20px;
+            cursor: pointer; transition: all 0.2s ease;
+        }
+        .filter-btn.active { background: #ff007a; color: #ffffff; }
+
+        /* 피드 컨테이너 */
+        .feed-container {
+            display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+            gap: 25px; width: 100%; max-width: 1200px; margin-bottom: 50px;
+        }
+
+        .card {
+            background: #1e293b; border-radius: 16px; padding: 25px;
+            border: 1px solid #334155; cursor: pointer; transition: all 0.3s ease;
+            display: flex; flex-direction: column; justify-content: space-between;
+        }
+        .card:hover {
+            transform: translateY(-8px); border-color: #ff007a;
+            box-shadow: 0 10px 30px rgba(255, 0, 122, 0.2);
+        }
+
+        .tag { align-self: flex-start; font-size: 0.75rem; font-weight: 700; padding: 4px 10px; border-radius: 20px; margin-bottom: 15px; text-transform: uppercase;}
+        .tag.fashion { background: #ff007a; color: white; }
+        .tag.stationery { background: #00dfd8; color: #0b0f19; }
+        .tag.popup { background: #7928ca; color: white; }
+        .tag.meme { background: #ffaa00; color: #0b0f19; }
+
+        .card-title { font-size: 1.25rem; font-weight: 700; line-height: 1.4; margin-bottom: 10px; word-break: keep-all; }
+        .card-desc { font-size: 0.9rem; color: #94a3b8; line-height: 1.5; }
+        .card-date { font-size: 0.8rem; color: #64748b; margin-top: 15px; text-align: right; }
+
+        /* 대본창 */
+        .script-section {
+            width: 100%; max-width: 800px; background: #111827;
+            border: 2px solid #7928ca; border-radius: 20px; padding: 30px; margin-top: 20px; display: none;
+        }
+        .script-section.active { display: block; animation: fadeIn 0.4s ease; }
+        .script-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; border-bottom: 1px solid #374151; padding-bottom: 15px; }
+        .script-header h3 { font-size: 1.2rem; word-break: keep-all; }
+        
+        .copy-btn {
+            background: linear-gradient(135deg, #7928ca, #ff007a); color: white;
+            border: none; padding: 8px 16px; font-size: 0.85rem; font-weight: 700; border-radius: 8px; cursor: pointer;
+        }
+
+        .slide-box { background: #1f2937; padding: 15px; border-radius: 10px; margin-bottom: 12px; border-left: 4px solid #ff007a; }
+        .slide-num { font-size: 0.8rem; font-weight: 800; color: #ff007a; margin-bottom: 5px; }
+        .slide-text { font-size: 1rem; line-height: 1.6; color: #e5e7eb; }
+
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1>🔥 Trend Slide CheatKey</h1>
+        <p>인스타에서 지금 가장 핫한 주제와 카드뉴스 대본 피드</p>
+    </header>
+
+    <div class="filter-menu">
+        <button class="filter-btn active" onclick="filterCategory('all', this)">🔥 전체</button>
+        <button class="filter-btn" onclick="filterCategory('fashion', this)">👗 패션</button>
+        <button class="filter-btn" onclick="filterCategory('stationery', this)">🧸 문구/소품</button>
+        <button class="filter-btn" onclick="filterCategory('popup', this)">🗺️ 라이프/핫플</button>
+    </div>
+
+    <!-- 비어있는 피드 영역 (자바스크립트가 데이터를 읽어 여기를 채웁니다) -->
+    <div class="feed-container" id="feed-container"></div>
+
+    <div class="script-section" id="script-section">
+        <div class="script-header">
+            <h3 id="script-title">주제를 선택하면 인스타 대본이 생성됩니다.</h3>
+            <button class="copy-btn" id="copy-btn" onclick="copyAllScript()">📋 전체 대본 복사</button>
+        </div>
+        <div id="slide-container"></div>
+    </div>
+
+    <script>
+        let currentFullText = "";
+        let allTrendsData = []; // 로드된 데이터를 저장할 배열
+
+        // 한글 카테고리 매핑용
+        const categoryMap = {
+            fashion: "패션",
+            stationery: "문구/소품",
+            popup: "라이프/핫플",
+            meme: "SNS 밈"
+        };
+
+        // --- 핵심 기능: data.json 로드하여 화면에 카드 뿌리기 ---
+        window.addEventListener('DOMContentLoaded', () => {
+            fetch('data.json')
+                .then(response => response.json())
+                .then(data => {
+                    allTrendsData = data;
+                    renderCards(data);
+                })
+                .catch(error => {
+                    console.error("데이터 로드 오류:", error);
+                    document.getElementById('feed-container').innerHTML = "<p>데이터를 불러오는 중 오류가 발생했습니다. 라이브 서버를 이용해 열어주세요.</p>";
+                });
+        });
+
+        // 카드 화면을 그리는 함수
+        function renderCards(data) {
+            const container = document.getElementById('feed-container');
+            container.innerHTML = '';
+
+            data.forEach((item, index) => {
+                const card = document.createElement('div');
+                card.className = 'card';
+                card.setAttribute('data-category', item.category);
+                
+                // 클릭 이벤트 바인딩
+                card.addEventListener('click', () => showScript(item));
+
+                card.innerHTML = `
+                    <div>
+                        <span class="tag ${item.category}">${categoryMap[item.category] || item.category}</span>
+                        <div class="card-title">${item.title}</div>
+                        <div class="card-desc">${item.desc}</div>
+                    </div>
+                    <div class="card-date">LIVE</div>
+                `;
+                container.appendChild(card);
+            });
+        }
+
+        // 대본 노출 함수
+        function showScript(item) {
+            const scriptSection = document.getElementById('script-section');
+            const scriptTitle = document.getElementById('script-title');
+            const slideContainer = document.getElementById('slide-container');
+            const copyBtn = document.getElementById('copy-btn');
+
+            const readableCategory = categoryMap[item.category] || item.category;
+            scriptTitle.innerText = `🎬 [${readableCategory}] ${item.title}`;
+            slideContainer.innerHTML = '';
+            
+            currentFullText = `★ [${readableCategory}] ${item.title} 카드뉴스 대본 ★\n\n`;
+
+            item.slides.forEach((text, index) => {
+                const slideBox = document.createElement('div');
+                slideBox.className = 'slide-box';
+                const formattedText = text.replace(/\n/g, '<br>');
+
+                slideBox.innerHTML = `
+                    <div class="slide-num">SLIDE 0${index + 1}</div>
+                    <div class="slide-text">${formattedText}</div>
+                `;
+                slideContainer.appendChild(slideBox);
+                currentFullText += `[SLIDE 0${index + 1}]\n${text}\n\n`;
+            });
+
+            copyBtn.innerText = "📋 전체 대본 복사";
+            scriptSection.classList.add('active');
+            scriptSection.scrollIntoView({ behavior: 'smooth' });
+        }
+
+        // 대본 복사 함수
+        function copyAllScript() {
+            if (!currentFullText) return;
+            const textarea = document.createElement('textarea');
+            textarea.value = currentFullText.trim();
+            document.body.appendChild(textarea);
+            textarea.select();
+            document.execCommand('copy');
+            document.body.removeChild(textarea);
+
+            const copyBtn = document.getElementById('copy-btn');
+            copyBtn.innerText = "✅ 복사 완료!";
+            setTimeout(() => { copyBtn.innerText = "📋 전체 대본 복사"; }, 2000);
+        }
+
+        // 카테고리 필터링 기능
+        function filterCategory(category, buttonElement) {
+            const buttons = document.querySelectorAll('.filter-btn');
+            buttons.forEach(btn => btn.classList.remove('active'));
+            buttonElement.classList.add('active');
+
+            if (category === 'all') {
+                renderCards(allTrendsData);
+            } else {
+                const filtered = allTrendsData.filter(item => item.category === category);
+                renderCards(filtered);
+            }
+            document.getElementById('script-section').classList.remove('active');
+        }
+    </script>
+</body>
+</html>
